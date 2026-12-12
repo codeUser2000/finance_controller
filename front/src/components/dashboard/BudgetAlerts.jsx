@@ -4,8 +4,9 @@ import { useLanguage } from '../../context/useLanguage.js';
 import { formatMoney } from '../../utils/formatMoney.js';
 
 export default function BudgetAlerts() {
-  const { budgetAlerts } = useFinance();
+  const { data } = useFinance();
   const { t } = useLanguage();
+  const budgetAlerts = data.budgetAlerts || [];
 
   if (!budgetAlerts.length) return null;
 
