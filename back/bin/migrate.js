@@ -15,7 +15,8 @@ async function enforceUserOwnershipConstraints() {
   const ownershipTables = ['categories', 'accounts', 'transactions', 'goals'];
 
   for (const table of ownershipTables) {
-    const quotedTable = queryInterface.quoteTable(table);
+    // These identifiers come only from the fixed allowlist above.
+    const quotedTable = `\`${table}\``;
     const [missingRows] = await sequelize.query(
       `SELECT COUNT(*) AS count FROM ${quotedTable} WHERE user_id IS NULL`,
     );
