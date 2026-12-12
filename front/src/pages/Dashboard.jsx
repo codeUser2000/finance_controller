@@ -7,6 +7,7 @@ import SpendableCard from '../components/dashboard/SpendableCard.jsx';
 import BudgetCard from '../components/dashboard/BudgetCard.jsx';
 import GoalCard from '../components/goals/GoalCard.jsx';
 import RecentTransactions from '../components/dashboard/RecentTransactions.jsx';
+import BudgetAlerts from '../components/dashboard/BudgetAlerts.jsx';
 
 export default function Dashboard() {
   const { data } = useFinance();
@@ -24,13 +25,17 @@ export default function Dashboard() {
       </header>
 
       <SpendableCard />
+      <BudgetAlerts />
 
       <section className="section">
         <div className="section-header">
           <h2 className="section-title">{t('dashboard.monthlyBudget')}</h2>
-          <Link to="/spendings" className="section-link">
-            {t('dashboard.viewAll')}
-          </Link>
+          <div className="section-actions">
+            <Link to="/insights" className="section-link">{t('nav.insights')}</Link>
+            <Link to="/spendings" className="section-link">
+              {t('dashboard.viewAll')}
+            </Link>
+          </div>
         </div>
         {data.categories.filter(
           (category) => category.type === 'expense' && category.isActive,

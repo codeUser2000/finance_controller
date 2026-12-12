@@ -10,6 +10,7 @@ import {
   listMonthOptions,
 } from '../utils/dates.js';
 import TransactionRow from '../components/shared/TransactionRow.jsx';
+import TransactionCsvTools from '../components/transactions/TransactionCsvTools.jsx';
 
 export default function Transactions() {
   const { data, getAccountName, openAdd, deleteTransaction } = useFinance();
@@ -171,6 +172,8 @@ export default function Transactions() {
           ))}
         </div>
       </div>
+
+      <TransactionCsvTools />
 
       {groups.length === 0 ? (
         <div className="card empty-state">

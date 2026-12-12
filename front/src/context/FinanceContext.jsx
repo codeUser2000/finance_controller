@@ -38,6 +38,7 @@ function mapTransaction(transaction) {
     toAccountId: transaction.to_account_id,
     toAccountName: transaction.ToAccount?.name || '',
     description: transaction.note || transaction.Category?.name || '',
+    note: transaction.note || '',
     occurredAt: transaction.occurred_at,
   };
 }
@@ -67,6 +68,7 @@ function mergeCategories(apiCategories, budgetItems, transactions, month, year) 
         ? budgetItem.is_active !== false && Number(budgetItem.is_active) !== 0
         : false,
       budget: budgetItem ? Number(budgetItem.amount) : 0,
+      alertThreshold: Number(budgetItem?.alert_threshold ?? 80),
       spent,
       budgetItemId: budgetItem?.id ?? null,
     };
@@ -82,7 +84,8 @@ function isTracked(category) {
 
 export function FinanceProvider({ children }) {
   const { t, locale } = useLanguage();
-  const period = useMemo(() => getBudgetPeriod(new Date(), locale), [locale]);
+  const [now, setNow] = useState(() => new Date());
+  const period = useMemo(() => getBudgetPeriod(now, locale), [now, locale]);
   const [apiCategories, setApiCategories] = useState([]);
   const [budgetItems, setBudgetItems] = useState([]);
   const [accounts, setAccounts] = useState([]);
@@ -92,8 +95,15 @@ export function FinanceProvider({ children }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
+  useEffect(() => {
+    const nextMidnight = new Date(now);
+    nextMidnight.setHours(24, 0, 0, 25);
+    const timeout = window.setTimeout(() => setNow(new Date()), Math.max(1000, nextMidnight - now));
+    return () => window.clearTimeout(timeout);
+  }, [now]);
+
   const reload = useCallback(async () => {
-    const { month, year } = getBudgetPeriod();
+    const { month, year } = getBudgetPeriod(now);
     const [nextCategories, nextAccounts, nextBudgets, nextGoals, nextTransactions] =
       await Promise.all([
       api.get('/categories'),
@@ -107,7 +117,7 @@ export function FinanceProvider({ children }) {
     setBudgetItems(nextBudgets);
     setGoals(nextGoals.map(mapGoal));
     setTransactions(nextTransactions.map(mapTransaction));
-  }, []);
+  }, [now]);
 
   useEffect(() => {
     let cancelled = false;
@@ -140,6 +150,25 @@ export function FinanceProvider({ children }) {
   const spendingBudget = trackedCategories.reduce((sum, category) => sum + category.budget, 0);
   const spent = trackedCategories.reduce((sum, category) => sum + category.spent, 0);
   const savingsAccounts = accounts.filter((account) => account.type === 'savings');
+  const daysRemaining = new Date(period.year, period.month, 0).getDate() - now.getDate() + 1;
+  const remaining = spendingBudget - spent;
+  const dailySpendingGuide = Math.max(remaining, 0) / Math.max(daysRemaining, 1);
+  const todaySpent = transactions
+    .filter((transaction) => transaction.type === 'expense' && transaction.occurredAt === `${period.year}-${String(period.month).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`)
+    .filter((transaction) => trackedCategories.some((category) => Number(category.id) === Number(transaction.categoryId)))
+    .reduce((sum, transaction) => sum + transaction.amount, 0);
+  const budgetAlerts = trackedCategories
+    .filter((category) => category.budget > 0 && category.spent >= category.budget * category.alertThreshold / 100)
+    .map((category) => ({
+      id: category.id,
+      name: category.name,
+      percent: Math.floor(category.spent / category.budget * 100),
+      spent: category.spent,
+      budget: category.budget,
+      over: category.spent > category.budget,
+      threshold: category.alertThreshold,
+    }))
+    .sort((left, right) => right.percent - left.percent);
 
   const data = {
     month: period.label,
@@ -152,9 +181,11 @@ export function FinanceProvider({ children }) {
     categories,
     accounts,
     transactions,
+    dailySpendingGuide,
+    daysRemaining,
+    todaySpent,
+    budgetAlerts,
   };
-
-  const remaining = spendingBudget - spent;
 
   function openAdd() {
     setIsAddOpen(true);
@@ -197,7 +228,7 @@ export function FinanceProvider({ children }) {
     }
   }
 
-  async function updateCategoryBudget(categoryId, budget) {
+  async function updateCategoryBudget(categoryId, budget, alertThreshold) {
     const numericBudget = Number(budget);
     if (Number.isNaN(numericBudget) || numericBudget < 0) {
       return t('errors.enterBudget');
@@ -209,13 +240,17 @@ export function FinanceProvider({ children }) {
 
     try {
       if (category.budgetItemId) {
-        await api.put(`/budgets/${category.budgetItemId}`, { amount: numericBudget });
+        await api.put(`/budgets/${category.budgetItemId}`, {
+          amount: numericBudget,
+          ...(alertThreshold !== undefined ? { alert_threshold: Number(alertThreshold) } : {}),
+        });
       } else {
         await api.post('/budgets', {
           category_id: category.id,
           month: period.month,
           year: period.year,
           amount: numericBudget,
+          alert_threshold: alertThreshold === undefined ? 80 : Number(alertThreshold),
         });
       }
       await reload();
@@ -281,7 +316,7 @@ export function FinanceProvider({ children }) {
     }
   }
 
-  async function addBudgetItem({ categoryId, name, budget }) {
+  async function addBudgetItem({ categoryId, name, budget, alertThreshold = 80 }) {
     const numericBudget = Number(budget);
     if (Number.isNaN(numericBudget) || numericBudget < 0) {
       return t('errors.enterBudget');
@@ -306,13 +341,17 @@ export function FinanceProvider({ children }) {
 
       const existing = categories.find((item) => String(item.id) === String(nextCategoryId));
       if (existing?.budgetItemId) {
-        await api.put(`/budgets/${existing.budgetItemId}`, { amount: numericBudget });
+        await api.put(`/budgets/${existing.budgetItemId}`, {
+          amount: numericBudget,
+          alert_threshold: Number(alertThreshold),
+        });
       } else {
         await api.post('/budgets', {
           category_id: nextCategoryId,
           month: period.month,
           year: period.year,
           amount: numericBudget,
+          alert_threshold: Number(alertThreshold),
         });
       }
 
@@ -462,11 +501,22 @@ export function FinanceProvider({ children }) {
     }
   }
 
+  async function importTransactions(items) {
+    try {
+      const result = await api.post('/transactions/import', { items });
+      await reload();
+      return result;
+    } catch (saveError) {
+      return { error: saveError.message };
+    }
+  }
+
   return (
     <FinanceContext.Provider
       value={{
         data,
         remaining,
+        importTransactions,
         loading,
         error,
         isAddOpen,

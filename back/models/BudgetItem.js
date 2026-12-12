@@ -29,6 +29,11 @@ export default function defineBudgetItem(sequelize) {
         type: DataTypes.DECIMAL(15, 2),
         allowNull: false,
       },
+      alert_threshold: {
+        type: DataTypes.INTEGER,
+        allowNull: false,
+        defaultValue: 80,
+      },
       is_active: {
         type: DataTypes.BOOLEAN,
         allowNull: false,

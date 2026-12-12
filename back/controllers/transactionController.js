@@ -114,7 +114,38 @@ async function assertCategory(req, categoryId) {
   const category = await Category.findOne({
     where: { id: categoryId, user_id: req.user.id, is_active: true },
   });
-  return Boolean(category);
+  return category;
+}
+
+function importFingerprint(transaction) {
+  return JSON.stringify([
+    transaction.type,
+    Number(transaction.amount).toFixed(2),
+    transaction.category_id ?? null,
+    transaction.account_id,
+    transaction.to_account_id ?? null,
+    transaction.occurred_at,
+    String(transaction.note || '').trim(),
+  ]);
+}
+
+function validateImportedTransaction(item) {
+  const error = validateTransaction(item);
+  if (error) return error;
+
+  const amount = Number(item.amount);
+  if (!Number.isFinite(amount) || amount <= 0) return 'amount must be a valid positive number';
+  const occurredAt = String(item.occurred_at || '');
+  const parsedDate = /^\d{4}-\d{2}-\d{2}$/.test(occurredAt)
+    ? new Date(`${occurredAt}T00:00:00.000Z`)
+    : null;
+  if (!parsedDate || Number.isNaN(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== occurredAt) {
+    return 'occurred_at must be a valid YYYY-MM-DD date';
+  }
+  if (item.note !== undefined && item.note !== null && String(item.note).length > 255) {
+    return 'note must be 255 characters or fewer';
+  }
+  return null;
 }
 
 async function findOwnedTransaction(req, id) {
@@ -189,6 +220,83 @@ export async function list(req, res) {
     res.json({ success: true, data: transactions });
   } catch (error) {
     res.status(500).json({ success: false, message: 'Internal server error' });
+  }
+}
+
+export async function importCsv(req, res) {
+  const items = req.body?.items;
+  if (!Array.isArray(items) || items.length === 0 || items.length > 500) {
+    return res.status(400).json({ success: false, message: 'items must contain between 1 and 500 transactions' });
+  }
+
+  for (let index = 0; index < items.length; index += 1) {
+    const error = validateImportedTransaction(items[index] || {});
+    if (error) {
+      return res.status(400).json({ success: false, message: `Row ${index + 2}: ${error}` });
+    }
+  }
+
+  try {
+    const result = await sequelize.transaction(async (t) => {
+      const dates = items.map((item) => item.occurred_at).sort();
+      const existing = await Transaction.findAll({
+        where: {
+          user_id: req.user.id,
+          occurred_at: { [Op.between]: [dates[0], dates[dates.length - 1]] },
+        },
+        attributes: ['type', 'amount', 'category_id', 'account_id', 'to_account_id', 'occurred_at', 'note'],
+        transaction: t,
+      });
+      const fingerprints = new Set(existing.map((item) => importFingerprint(item.toJSON())));
+      let created = 0;
+      let skippedDuplicates = 0;
+
+      for (let index = 0; index < items.length; index += 1) {
+        const item = items[index];
+        const payload = normalizeTransactionFields({
+          ...toPayload(item, req.user.id),
+          category_id: item.category_id ? Number(item.category_id) : null,
+          account_id: Number(item.account_id),
+          to_account_id: item.to_account_id ? Number(item.to_account_id) : null,
+        });
+        const fingerprint = importFingerprint(payload);
+        if (fingerprints.has(fingerprint)) {
+          skippedDuplicates += 1;
+          continue;
+        }
+
+        const fromAccount = await assertAccount(req, payload.account_id, t);
+        if (!fromAccount) {
+          throw Object.assign(new Error(`Row ${index + 2}: account does not belong to an active account`), { status: 400 });
+        }
+        if (payload.type === 'transfer') {
+          const toAccount = await assertAccount(req, payload.to_account_id, t);
+          if (!toAccount) {
+            throw Object.assign(new Error(`Row ${index + 2}: destination account does not belong to an active account`), { status: 400 });
+          }
+        }
+        if (payload.category_id) {
+          const category = await assertCategory(req, payload.category_id);
+          if (!category || category.type !== (payload.type === 'income' ? 'income' : 'expense')) {
+            throw Object.assign(new Error(`Row ${index + 2}: category does not match the transaction type`), { status: 400 });
+          }
+        }
+
+        const transaction = await Transaction.create(payload, { transaction: t });
+        await applyBalances(req, transaction.toJSON(), t, 1);
+        fingerprints.add(fingerprint);
+        created += 1;
+      }
+
+      return { created, skippedDuplicates };
+    });
+
+    res.status(201).json({ success: true, data: result });
+  } catch (error) {
+    res.status(error.status || 500).json({
+      success: false,
+      message: error.status ? error.message : 'Internal server error',
+    });
   }
 }
 

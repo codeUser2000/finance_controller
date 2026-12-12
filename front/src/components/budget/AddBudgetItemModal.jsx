@@ -20,13 +20,14 @@ function AddBudgetCategoryForm({ onClose }) {
   const toast = useToast();
   const [name, setName] = useState('');
   const [budget, setBudget] = useState('');
+  const [alertThreshold, setAlertThreshold] = useState(80);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
   async function handleSubmit(event) {
     event.preventDefault();
     setSaving(true);
-    const result = await addBudgetItem({ name, budget });
+    const result = await addBudgetItem({ name, budget, alertThreshold });
     setSaving(false);
     if (result) {
       setError(result);
@@ -53,6 +54,25 @@ function AddBudgetCategoryForm({ onClose }) {
             setError('');
           }}
         />
+      </label>
+
+      <label className="form-field">
+        <span className="form-label">{t('budget.alertThreshold')}</span>
+        <div className="amount-field">
+          <input
+            type="number"
+            min="1"
+            max="100"
+            step="1"
+            required
+            value={alertThreshold}
+            onChange={(event) => {
+              setAlertThreshold(event.target.value);
+              setError('');
+            }}
+          />
+          <span className="amount-suffix">%</span>
+        </div>
       </label>
 
       <label className="form-field">

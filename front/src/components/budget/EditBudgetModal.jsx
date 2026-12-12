@@ -17,13 +17,14 @@ function EditBudgetForm({ category, onClose }) {
   const { t } = useLanguage();
   const toast = useToast();
   const [budget, setBudget] = useState(category.budget);
+  const [alertThreshold, setAlertThreshold] = useState(category.alertThreshold || 80);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
   async function handleSubmit(event) {
     event.preventDefault();
     setSaving(true);
-    const result = await updateCategoryBudget(category.id, budget);
+    const result = await updateCategoryBudget(category.id, budget, alertThreshold);
     setSaving(false);
     if (result) {
       setError(result);
@@ -49,6 +50,21 @@ function EditBudgetForm({ category, onClose }) {
               onChange={(event) => setBudget(event.target.value)}
             />
             <span className="amount-suffix">AMD</span>
+          </div>
+        </label>
+        <label className="form-field">
+          <span className="form-label">{t('budget.alertThreshold')}</span>
+          <div className="amount-field">
+            <input
+              type="number"
+              min="1"
+              max="100"
+              step="1"
+              required
+              value={alertThreshold}
+              onChange={(event) => setAlertThreshold(event.target.value)}
+            />
+            <span className="amount-suffix">%</span>
           </div>
         </label>
         {error ? <p className="form-error">{error}</p> : null}

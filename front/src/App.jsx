@@ -5,6 +5,7 @@ import { AuthProvider } from './context/AuthProvider.jsx';
 import ProtectedLayout from './components/layout/ProtectedLayout.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import Transactions from './pages/Transactions.jsx';
+import Insights from './pages/Insights.jsx';
 import Budget from './pages/Budget.jsx';
 import Goals from './pages/Goals.jsx';
 import Accounts from './pages/Accounts.jsx';
@@ -25,6 +26,7 @@ export default function App() {
               <Route element={<ProtectedLayout />}>
                 <Route path="/" element={<Dashboard />} />
                 <Route path="/transactions" element={<Transactions />} />
+                <Route path="/insights" element={<Insights />} />
                 <Route path="/spendings" element={<Budget />} />
                 <Route path="/budget" element={<Navigate to="/spendings" replace />} />
                 <Route path="/goals" element={<Goals />} />

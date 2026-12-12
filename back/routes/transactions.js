@@ -6,6 +6,7 @@ const router = express.Router();
 
 router.use(requireAuth);
 
+router.post('/import', transactionController.importCsv);
 router.get('/', transactionController.list);
 router.get('/:id', transactionController.getById);
 router.post('/', transactionController.create);

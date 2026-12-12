@@ -39,6 +39,13 @@ function validateBudget(body, { partial = false } = {}) {
     return 'is_active must be a boolean';
   }
 
+  if (body.alert_threshold !== undefined) {
+    const threshold = Number(body.alert_threshold);
+    if (!Number.isInteger(threshold) || threshold < 1 || threshold > 100) {
+      return 'alert_threshold must be an integer between 1 and 100';
+    }
+  }
+
   return null;
 }
 
@@ -59,6 +66,9 @@ function toBudgetPayload(body, { partial = false } = {}) {
   }
   if (!partial || body.is_active !== undefined) {
     payload.is_active = body.is_active;
+  }
+  if (!partial || body.alert_threshold !== undefined) {
+    payload.alert_threshold = body.alert_threshold === undefined ? 80 : Number(body.alert_threshold);
   }
 
   return payload;
@@ -122,6 +132,7 @@ async function ensureBudgetsForPeriod(req, month, year) {
       year,
       amount: previous.amount,
       is_active: previous.is_active,
+      alert_threshold: previous.alert_threshold ?? 80,
     });
   }
 }

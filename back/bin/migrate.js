@@ -81,6 +81,11 @@ async function migrate() {
       allowNull: false,
       defaultValue: true,
     });
+    await addColumnIfMissing('budget_items', 'alert_threshold', {
+      type: DataTypes.INTEGER,
+      allowNull: false,
+      defaultValue: 80,
+    });
     await addColumnIfMissing('goals', 'user_id', userIdColumn);
     await addColumnIfMissing('goals', 'account_id', {
       type: DataTypes.INTEGER,

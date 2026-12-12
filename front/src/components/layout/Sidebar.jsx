@@ -5,6 +5,7 @@ import {
   Landmark,
   LogOut,
   Plus,
+  TrendingUp,
   Target,
   User,
   Wallet,
@@ -29,6 +30,7 @@ export default function Sidebar() {
   const links = [
     { to: '/', label: t('nav.home'), icon: Home, end: true },
     { to: '/transactions', label: t('nav.transactions'), icon: ArrowLeftRight },
+    { to: '/insights', label: t('nav.insights'), icon: TrendingUp },
     { to: '/spendings', label: t('nav.budget'), icon: Wallet },
     { to: '/goals', label: t('nav.goals'), icon: Target },
     { to: '/accounts', label: t('nav.accounts'), icon: Landmark },
