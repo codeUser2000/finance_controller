@@ -35,25 +35,27 @@ async function enforceUserOwnershipConstraints() {
   }
 
   for (const table of ownershipTables) {
+    const [foreignKeys] = await sequelize.query(
+      'SELECT CONSTRAINT_NAME FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :table AND COLUMN_NAME = \'user_id\' AND REFERENCED_TABLE_NAME = \'users\' AND REFERENCED_COLUMN_NAME = \'id\'',
+      { replacements: { table } },
+    );
+    for (const foreignKey of foreignKeys) {
+      await queryInterface.removeConstraint(table, foreignKey.CONSTRAINT_NAME);
+    }
+
     await queryInterface.changeColumn(table, 'user_id', {
       type: DataTypes.INTEGER,
       allowNull: false,
     });
 
-    const [constraintRows] = await sequelize.query(
-      'SELECT COUNT(*) AS count FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :table AND COLUMN_NAME = \'user_id\' AND REFERENCED_TABLE_NAME = \'users\' AND REFERENCED_COLUMN_NAME = \'id\'',
-      { replacements: { table } },
-    );
-    if (Number(constraintRows[0]?.count || 0) === 0) {
-      await queryInterface.addConstraint(table, {
-        fields: ['user_id'],
-        type: 'foreign key',
-        name: `fk_${table}_user_id`,
-        references: { table: 'users', field: 'id' },
-        onUpdate: 'CASCADE',
-        onDelete: 'RESTRICT',
-      });
-    }
+    await queryInterface.addConstraint(table, {
+      fields: ['user_id'],
+      type: 'foreign key',
+      name: `fk_${table}_user_id`,
+      references: { table: 'users', field: 'id' },
+      onUpdate: 'CASCADE',
+      onDelete: 'RESTRICT',
+    });
   }
 }
 
