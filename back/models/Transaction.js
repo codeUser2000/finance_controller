@@ -11,7 +11,7 @@ export default function defineTransaction(sequelize) {
       },
       user_id: {
         type: DataTypes.INTEGER,
-        allowNull: true,
+        allowNull: false,
       },
       type: {
         type: DataTypes.ENUM('expense', 'income', 'transfer'),

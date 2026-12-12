@@ -101,7 +101,7 @@ export async function list(req, res) {
     });
     res.json({ success: true, data: goals.map(serializeGoal) });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Internal server error' });
   }
 }
 
@@ -118,7 +118,7 @@ export async function getById(req, res) {
 
     res.json({ success: true, data: serializeGoal(goal) });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Internal server error' });
   }
 }
 
@@ -137,7 +137,7 @@ export async function create(req, res) {
     await goal.reload({ include: includes() });
     res.status(201).json({ success: true, data: serializeGoal(goal) });
   } catch (error) {
-    res.status(error.status || 500).json({ success: false, message: error.message });
+    res.status(error.status || 500).json({ success: false, message: 'Internal server error' });
   }
 }
 
@@ -161,7 +161,7 @@ export async function update(req, res) {
     await goal.reload({ include: includes() });
     res.json({ success: true, data: serializeGoal(goal) });
   } catch (error) {
-    res.status(error.status || 500).json({ success: false, message: error.message });
+    res.status(error.status || 500).json({ success: false, message: 'Internal server error' });
   }
 }
 
@@ -178,6 +178,6 @@ export async function remove(req, res) {
     await goal.update({ is_active: false });
     res.json({ success: true, data: goal });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Internal server error' });
   }
 }

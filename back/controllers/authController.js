@@ -1,12 +1,48 @@
+import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import QRCode from 'qrcode';
 import { generateSecret, generateURI, verify } from 'otplib';
 import { User } from '../models/index.js';
+import { JWT_SECRET } from '../config/security.js';
+import { issueCsrfToken } from '../middleware/csrf.js';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret';
 const APP_NAME = 'Budgeting';
+const SESSION_COOKIE = 'finance_session';
+const PENDING_2FA_COOKIE = 'finance_pending_2fa';
+const production = process.env.NODE_ENV === 'production';
+
+function setSession(res, user) {
+  clearPending2fa(res);
+  res.cookie(SESSION_COOKIE, signToken(user), {
+    httpOnly: true,
+    secure: production,
+    sameSite: 'lax',
+    path: '/',
+    maxAge: 7 * 24 * 60 * 60 * 1000,
+  });
+  issueCsrfToken(res);
+}
+
+function clearPending2fa(res) {
+  res.clearCookie(PENDING_2FA_COOKIE, {
+    httpOnly: true,
+    secure: production,
+    sameSite: 'lax',
+    path: '/',
+  });
+}
+
+function logAuthEvent(event, req, identifier) {
+  const accountTag = crypto.createHash('sha256').update(String(identifier || '')).digest('hex').slice(0, 16);
+  console.info(JSON.stringify({
+    event,
+    accountTag,
+    ip: req.ip,
+    at: new Date().toISOString(),
+  }));
+}
 
 function publicUser(user) {
   return {
@@ -54,8 +90,8 @@ export async function register(req, res) {
     if (!email || !EMAIL_PATTERN.test(email)) {
       return res.status(400).json({ success: false, message: 'valid email is required' });
     }
-    if (password.length < 6) {
-      return res.status(400).json({ success: false, message: 'password must be at least 6 characters' });
+    if (password.length < 12) {
+      return res.status(400).json({ success: false, message: 'password must be at least 12 characters' });
     }
 
     const existing = await User.findOne({ where: { email } });
@@ -66,10 +102,10 @@ export async function register(req, res) {
     const password_hash = await bcrypt.hash(password, 10);
     const user = await User.create({ name, email, password_hash });
 
+    setSession(res, user);
     res.status(201).json({
       success: true,
       data: {
-        token: signToken(user),
         user: publicUser(user),
       },
     });
@@ -77,7 +113,7 @@ export async function register(req, res) {
     if (error.name === 'SequelizeUniqueConstraintError') {
       return res.status(400).json({ success: false, message: 'email is already registered' });
     }
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Internal server error' });
   }
 }
 
@@ -92,43 +128,59 @@ export async function login(req, res) {
 
     const user = await User.unscoped().findOne({ where: { email } });
     if (!user) {
+      logAuthEvent('auth.login.failure', req, email);
       return res.status(401).json({ success: false, message: 'invalid email or password' });
     }
 
     const matches = await bcrypt.compare(password, user.password_hash);
     if (!matches) {
+      logAuthEvent('auth.login.failure', req, email);
       return res.status(401).json({ success: false, message: 'invalid email or password' });
     }
 
     if (user.totp_enabled && user.totp_secret) {
+      logAuthEvent('auth.login.password_accepted', req, user.id);
+      res.clearCookie(SESSION_COOKIE, {
+        httpOnly: true,
+        secure: production,
+        sameSite: 'lax',
+        path: '/',
+      });
+      res.cookie(PENDING_2FA_COOKIE, signTempToken(user.id), {
+        httpOnly: true,
+        secure: production,
+        sameSite: 'lax',
+        path: '/',
+        maxAge: 5 * 60 * 1000,
+      });
       return res.json({
         success: true,
         data: {
           requires2fa: true,
-          tempToken: signTempToken(user.id),
         },
       });
     }
 
+    setSession(res, user);
+    logAuthEvent('auth.login.success', req, user.id);
     res.json({
       success: true,
       data: {
-        token: signToken(user),
         user: publicUser(user),
       },
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Internal server error' });
   }
 }
 
 export async function verifyLogin2fa(req, res) {
   try {
-    const tempToken = String(req.body.temp_token || '');
+    const tempToken = String(req.cookies?.[PENDING_2FA_COOKIE] || '');
     const code = String(req.body.code || '').trim();
 
     if (!tempToken || !code) {
-      return res.status(400).json({ success: false, message: 'temp_token and code are required' });
+      return res.status(400).json({ success: false, message: 'pending login and code are required' });
     }
 
     const userId = verifyTempToken(tempToken);
@@ -140,19 +192,34 @@ export async function verifyLogin2fa(req, res) {
 
     const valid = await verifyTotpCode(user.totp_secret, code);
     if (!valid) {
+      logAuthEvent('auth.2fa.failure', req, userId);
       return res.status(401).json({ success: false, message: 'invalid verification code' });
     }
 
+    clearPending2fa(res);
+    setSession(res, user);
+    logAuthEvent('auth.2fa.success', req, userId);
     res.json({
       success: true,
       data: {
-        token: signToken(user),
         user: publicUser(user),
       },
     });
   } catch (error) {
     res.status(401).json({ success: false, message: 'invalid verification token' });
   }
+}
+
+export function logout(req, res) {
+  const cookieOptions = {
+    httpOnly: true,
+    secure: production,
+    sameSite: 'lax',
+    path: '/',
+  };
+  res.clearCookie(SESSION_COOKIE, cookieOptions);
+  res.clearCookie(PENDING_2FA_COOKIE, cookieOptions);
+  res.json({ success: true, data: null });
 }
 
 export async function me(req, res) {
@@ -201,8 +268,8 @@ export async function updateProfile(req, res) {
       if (!matches) {
         return res.status(400).json({ success: false, message: 'current password is incorrect' });
       }
-      if (newPassword.length < 6) {
-        return res.status(400).json({ success: false, message: 'password must be at least 6 characters' });
+      if (newPassword.length < 12) {
+        return res.status(400).json({ success: false, message: 'password must be at least 12 characters' });
       }
       user.password_hash = await bcrypt.hash(newPassword, 10);
     }
@@ -213,7 +280,7 @@ export async function updateProfile(req, res) {
     if (error.name === 'SequelizeUniqueConstraintError') {
       return res.status(400).json({ success: false, message: 'email is already registered' });
     }
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Internal server error' });
   }
 }
 
@@ -248,7 +315,7 @@ export async function setup2fa(req, res) {
       },
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Internal server error' });
   }
 }
 
@@ -275,7 +342,7 @@ export async function enable2fa(req, res) {
 
     res.json({ success: true, data: publicUser(user) });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Internal server error' });
   }
 }
 
@@ -312,6 +379,6 @@ export async function disable2fa(req, res) {
 
     res.json({ success: true, data: publicUser(user) });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Internal server error' });
   }
 }

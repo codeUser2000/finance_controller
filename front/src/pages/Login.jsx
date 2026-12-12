@@ -6,16 +6,17 @@ import AuthShell from '../components/auth/AuthShell.jsx';
 import { authErrorMessage } from '../utils/authErrors.js';
 
 export default function Login() {
-  const { isLoggedIn, login, verifyLogin2fa } = useAuth();
+  const { isLoggedIn, isReady, login, verifyLogin2fa } = useAuth();
   const { t } = useLanguage();
   const navigate = useNavigate();
   const [step, setStep] = useState('credentials');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [tempToken, setTempToken] = useState('');
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+
+  if (!isReady) return null;
 
   if (isLoggedIn) {
     return <Navigate to="/" replace />;
@@ -28,7 +29,6 @@ export default function Login() {
     try {
       const result = await login(email, password);
       if (result.requires2fa) {
-        setTempToken(result.tempToken);
         setStep('2fa');
         setCode('');
         return;
@@ -46,7 +46,7 @@ export default function Login() {
     setSaving(true);
     setError('');
     try {
-      await verifyLogin2fa(tempToken, code);
+      await verifyLogin2fa(code);
       navigate('/', { replace: true });
     } catch (verifyError) {
       setError(authErrorMessage(verifyError.message, t, 'profile.twoFactorInvalidCode'));
@@ -120,7 +120,6 @@ export default function Login() {
             className="btn btn-ghost btn-block"
             onClick={() => {
               setStep('credentials');
-              setTempToken('');
               setCode('');
               setError('');
             }}

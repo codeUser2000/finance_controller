@@ -1,30 +1,56 @@
 const API_BASE = '/api';
-const TOKEN_KEY = 'money-token';
+const CSRF_COOKIE = 'finance_csrf';
+let csrfRequest;
 
-function getToken() {
-  return localStorage.getItem(TOKEN_KEY) || '';
+function readCsrfCookie() {
+  const prefix = `${CSRF_COOKIE}=`;
+  const item = document.cookie.split('; ').find((cookie) => cookie.startsWith(prefix));
+  return item ? decodeURIComponent(item.slice(prefix.length)) : '';
 }
 
-function clearSession() {
-  localStorage.removeItem('money-token');
+async function ensureCsrfToken() {
+  let token = readCsrfCookie();
+  if (token) return token;
+
+  if (!csrfRequest) {
+    csrfRequest = fetch(`${API_BASE}/auth/csrf`, { credentials: 'same-origin' })
+      .then(async (response) => {
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok || !payload.success) throw new Error('Could not initialize secure session');
+        return payload.data?.csrfToken || readCsrfCookie();
+      })
+      .finally(() => {
+        csrfRequest = null;
+      });
+  }
+  token = await csrfRequest;
+  return token;
+}
+
+export function clearLocalSession() {
   localStorage.removeItem('money-user');
+  localStorage.removeItem('money-token');
 }
 
 async function request(path, options = {}) {
-  const token = getToken();
+  const method = (options.method || 'GET').toUpperCase();
+  const csrfToken = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)
+    ? await ensureCsrfToken()
+    : '';
   const response = await fetch(`${API_BASE}${path}`, {
+    ...options,
+    credentials: 'same-origin',
     headers: {
       'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {}),
       ...(options.headers || {}),
     },
-    ...options,
   });
 
   const payload = await response.json().catch(() => ({}));
 
   if (response.status === 401 && !path.startsWith('/auth/')) {
-    clearSession();
+    clearLocalSession();
     if (!window.location.pathname.startsWith('/login') && !window.location.pathname.startsWith('/register')) {
       window.location.assign('/login');
     }

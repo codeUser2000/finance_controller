@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "start": "nodemon ./bin/www.js",
-    "migrate": "node ./bin/migrate.js"
+    "migrate": "node ./bin/migrate.js",
+    "test": "node --test"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

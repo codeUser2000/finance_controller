@@ -1,16 +1,16 @@
 import jwt from 'jsonwebtoken';
 import { User } from '../models/index.js';
+import { JWT_SECRET } from '../config/security.js';
 
 export async function requireAuth(req, res, next) {
   try {
-    const header = req.headers.authorization || '';
-    const [, token] = header.split(' ');
+    const token = req.cookies?.finance_session;
 
     if (!token) {
       return res.status(401).json({ success: false, message: 'Login required' });
     }
 
-    const payload = jwt.verify(token, process.env.JWT_SECRET || 'dev-secret');
+    const payload = jwt.verify(token, JWT_SECRET);
     const user = await User.findByPk(payload.id);
 
     if (!user) {
@@ -20,6 +20,12 @@ export async function requireAuth(req, res, next) {
     req.user = user;
     next();
   } catch (error) {
+    res.clearCookie('finance_session', {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      path: '/',
+    });
     return res.status(401).json({ success: false, message: 'Login required' });
   }
 }

@@ -6,7 +6,7 @@ import AuthShell from '../components/auth/AuthShell.jsx';
 import { authErrorMessage } from '../utils/authErrors.js';
 
 export default function Register() {
-  const { isLoggedIn, register } = useAuth();
+  const { isLoggedIn, isReady, register } = useAuth();
   const { t } = useLanguage();
   const navigate = useNavigate();
   const [name, setName] = useState('');
@@ -14,6 +14,8 @@ export default function Register() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+
+  if (!isReady) return null;
 
   if (isLoggedIn) {
     return <Navigate to="/" replace />;
@@ -69,7 +71,7 @@ export default function Register() {
           <input
             type="password"
             required
-            minLength={6}
+            minLength={12}
             autoComplete="new-password"
             value={password}
             onChange={(event) => setPassword(event.target.value)}

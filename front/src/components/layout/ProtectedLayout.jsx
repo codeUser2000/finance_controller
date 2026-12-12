@@ -4,7 +4,11 @@ import { FinanceProvider } from '../../context/FinanceContext.jsx';
 import AppLayout from './AppLayout.jsx';
 
 export default function ProtectedLayout() {
-  const { isLoggedIn } = useAuth();
+  const { isLoggedIn, isReady } = useAuth();
+
+  if (!isReady) {
+    return null;
+  }
 
   if (!isLoggedIn) {
     return <Navigate to="/login" replace />;

@@ -11,7 +11,7 @@ export default function defineGoal(sequelize) {
       },
       user_id: {
         type: DataTypes.INTEGER,
-        allowNull: true,
+        allowNull: false,
       },
       title: {
         type: DataTypes.STRING(120),

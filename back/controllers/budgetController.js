@@ -68,7 +68,7 @@ function uniqueConstraintMessage(error) {
   if (error.name === 'SequelizeUniqueConstraintError') {
     return 'A budget already exists for this category, month, and year';
   }
-  return error.message;
+  return 'Internal server error';
 }
 
 function categoryInclude(req) {
@@ -159,7 +159,7 @@ export async function list(req, res) {
 
     res.json({ success: true, data: budgets });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Internal server error' });
   }
 }
 
@@ -175,7 +175,7 @@ export async function getById(req, res) {
 
     res.json({ success: true, data: budget });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Internal server error' });
   }
 }
 
@@ -242,6 +242,6 @@ export async function remove(req, res) {
     await budget.destroy();
     res.json({ success: true, data: budget });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Internal server error' });
   }
 }

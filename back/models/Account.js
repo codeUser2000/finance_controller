@@ -11,7 +11,7 @@ export default function defineAccount(sequelize) {
       },
       user_id: {
         type: DataTypes.INTEGER,
-        allowNull: true,
+        allowNull: false,
       },
       name: {
         type: DataTypes.STRING(120),

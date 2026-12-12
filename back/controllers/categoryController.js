@@ -62,7 +62,7 @@ export async function list(req, res) {
     });
     res.json({ success: true, data: categories });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Internal server error' });
   }
 }
 
@@ -78,7 +78,7 @@ export async function getById(req, res) {
 
     res.json({ success: true, data: category });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Internal server error' });
   }
 }
 
@@ -96,7 +96,7 @@ export async function create(req, res) {
     });
     res.status(201).json({ success: true, data: category });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Internal server error' });
   }
 }
 
@@ -118,7 +118,7 @@ export async function update(req, res) {
     await category.update(toCategoryPayload(req.body, { partial: true }));
     res.json({ success: true, data: category });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Internal server error' });
   }
 }
 
@@ -146,6 +146,6 @@ export async function remove(req, res) {
 
     res.json({ success: true, data: category });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Internal server error' });
   }
 }
