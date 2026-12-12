@@ -128,13 +128,13 @@ export async function login(req, res) {
 
     const user = await User.unscoped().findOne({ where: { email } });
     if (!user) {
-      logAuthEvent('auth.login.failure', req, email);
+      logAuthEvent('auth.login.email_not_found', req, email);
       return res.status(401).json({ success: false, message: 'invalid email or password' });
     }
 
     const matches = await bcrypt.compare(password, user.password_hash);
     if (!matches) {
-      logAuthEvent('auth.login.failure', req, email);
+      logAuthEvent('auth.login.password_mismatch', req, email);
       return res.status(401).json({ success: false, message: 'invalid email or password' });
     }
 
@@ -170,6 +170,7 @@ export async function login(req, res) {
       },
     });
   } catch (error) {
+    console.error(JSON.stringify({ event: 'auth.login.error', errorName: error.name }));
     res.status(500).json({ success: false, message: 'Internal server error' });
   }
 }

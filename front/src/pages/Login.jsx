@@ -35,7 +35,7 @@ export default function Login() {
       }
       navigate('/', { replace: true });
     } catch (loginError) {
-      setError(authErrorMessage(loginError.message, t, 'auth.invalidCredentials'));
+      setError(authErrorMessage(loginError.message, t, 'auth.loginFailed'));
     } finally {
       setSaving(false);
     }
